@@ -334,6 +334,29 @@ ${this.system.trim()}
     }
   }
 
+  private async getMethodFromKnowledge(actionId: string): Promise<string> {
+    try {
+      const normalizedActionId = normalizeActionId(actionId);
+      const knowledgeResponse = await axios.get<{
+        rows: Array<{
+          method: string;
+        }>;
+      }>(
+        `${this.baseUrl}/v1/knowledge?_id=${normalizedActionId}`,
+        { headers: this.generateHeaders() }
+      );
+
+      if (knowledgeResponse.data.rows && knowledgeResponse.data.rows.length > 0) {
+        return knowledgeResponse.data.rows[0].method;
+      } else {
+        throw new Error(`Method not found for action ${actionId}`);
+      }
+    } catch (error) {
+      console.error("Error fetching method from knowledge API:", error);
+      throw new Error(`Failed to fetch method for action ${actionId}`);
+    }
+  }
+
   private async getAvailableActions(platform: string) {
     try {
       const allActions = await this.getAllAvailableActions(platform, this.options?.actions);
@@ -483,7 +506,7 @@ ${this.system.trim()}
             _id: z.string(),
             path: z.string()
           }),
-          method: z.string(),
+          method: z.string().optional(),
           connectionKey: z.string(),
           data: z.any(),
           pathVariables: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
@@ -504,7 +527,7 @@ ${this.system.trim()}
             _id: string;
             path: string;
           };
-          method: string;
+          method?: string;
           connectionKey: string;
           data?: any;
           pathVariables?: Record<string, string | number | boolean>;
@@ -553,13 +576,20 @@ ${this.system.trim()}
             }
 
             const normalizedActionId = normalizeActionId(params.action._id);
+
+            // If method is not provided, fetch it from the knowledge API
+            let method = params.method;
+            if (!method) {
+              method = await this.getMethodFromKnowledge(normalizedActionId);
+            }
+
             // Execute the passthrough request with all components
             const result = await this.executePassthrough(
               normalizedActionId,
               params.connectionKey,
               params.data,
               resolvedPath,
-              params.method,
+              method,
               params.queryParams,
               params.headers,
               params.isFormData,
@@ -697,7 +727,7 @@ ${this.system.trim()}
             _id: z.string(),
             path: z.string()
           }),
-          method: z.string(),
+          method: z.string().optional(),
           connectionKey: z.string(),
           data: z.any(),
           pathVariables: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
@@ -712,7 +742,7 @@ ${this.system.trim()}
             _id: string;
             path: string;
           };
-          method: string;
+          method?: string;
           connectionKey: string;
           data?: any;
           pathVariables?: Record<string, string | number | boolean>;
@@ -728,6 +758,12 @@ ${this.system.trim()}
 
             const normalizedActionId = normalizeActionId(params.action._id);
             const fullAction = await this.getSingleAction(normalizedActionId);
+
+            // If method is not provided, fetch it from the knowledge API
+            let method = params.method;
+            if (!method) {
+              method = await this.getMethodFromKnowledge(normalizedActionId);
+            }
 
             // Handle path variables
             const templateVariables = params.action.path.match(/\{\{([^}]+)\}\}/g);
@@ -769,7 +805,7 @@ ${this.system.trim()}
               params.connectionKey,
               params.data,
               resolvedPath,
-              params.method,
+              method,
               params.queryParams,
               params.headers,
               params.isFormData,
